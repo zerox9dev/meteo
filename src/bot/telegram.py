@@ -63,6 +63,7 @@ def format_bet(bet: Bet) -> tuple[str, dict]:
     text = (
         f"{bet.signal_strength}  <b>{bet.city}</b>  —  {bet.label}\n"
         f"\n"
+        f"📅 Date       : <b>{bet.date}</b>\n"
         f"⏱ Closes in  : <b>{bet.time_left}</b>\n"
         f"📈 Market     : {bet.market_price:.1%}\n"
         f"🌤 Forecast   : {bet.forecast_prob:.1%}  (avg {bet.mean_str} ±{bet.ensemble_std:.1f}{bet.unit})\n"
