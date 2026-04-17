@@ -1,46 +1,67 @@
 # meteop
 
-Сканер value bets на погодных рынках [Polymarket](https://polymarket.com/weather).
+Value bet scanner for weather markets on [Polymarket](https://polymarket.com/weather).
 
-Сравнивает рыночные цены с ансамблевым прогнозом погоды (GFS, 30 членов) и находит диапазоны температуры, где рынок недооценивает вероятность.
+Compares market prices against GFS ensemble forecasts (30 members) to find temperature ranges where the market underestimates probability.
 
-## Как работает
+## How it works
 
-1. Подтягивает все активные температурные события с Polymarket Gamma API
-2. Для каждого города и даты запрашивает ансамблевый прогноз с [Open-Meteo](https://open-meteo.com/) (бесплатно, без ключа)
-3. Считает долю членов ансамбля, попавших в каждый диапазон — это и есть вероятность прогноза
-4. Выводит диапазоны, где `forecast_prob − market_price ≥ 5%`
+1. Fetches all active temperature events from the Polymarket Gamma API
+2. For each city and date, pulls an ensemble forecast from [Open-Meteo](https://open-meteo.com/) (free, no API key required)
+3. Counts the fraction of ensemble members falling in each temperature range — that's the forecast probability
+4. Sends signals to Telegram where `forecast_prob − market_price ≥ 5%`
 
-## Запуск
+## Setup
 
 ```bash
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env  # add your TELEGRAM_TOKEN
 python main.py
 ```
 
-## Структура
+## Docker
+
+```bash
+docker compose up -d
+```
+
+## Structure
 
 ```
-main.py          — точка входа
+main.py              — entry point, scheduler, graceful shutdown
 src/
-  config.py      — координаты городов, порог edge
-  polymarket.py  — Polymarket Gamma API
-  weather.py     — Open-Meteo Ensemble API
-  analyzer.py    — логика: парсинг, расчёт edge, вывод
+  config.py          — city coordinates, edge threshold
+  env.py             — startup env validation
+  logger.py          — logging setup
+  retry.py           — retry decorator
+  api/
+    polymarket.py    — Polymarket Gamma API client
+    weather.py       — Open-Meteo Ensemble API client
+  core/
+    analyzer.py      — parsing, edge calculation
+    models.py        — Bet dataclass
+    dedup.py         — deduplication of sent signals
+  bot/
+    telegram.py      — Telegram notifications
+tests/               — unit tests
 ```
 
-## Добавить город
+## Adding a city
 
-В [`src/config.py`](src/config.py) добавь запись в `CITY_COORDS`:
+Add an entry to `CITY_COORDS` in [`src/config.py`](src/config.py):
 
 ```python
-"название": (lat, lon, "celsius"),  # ICAO станция
+"city name": (lat, lon, "celsius"),  # ICAO station code
 ```
 
-Координаты берутся из `resolutionSource` рынка (ссылка на Weather Underground).
+Coordinates come from the market's `resolutionSource` (Weather Underground link).
+
+## License
+
+MIT
 
 ---
 
-> Не является финансовым советом.
+> Not financial advice.
