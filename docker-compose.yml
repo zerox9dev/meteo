@@ -1,0 +1,7 @@
+services:
+  meteop:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - .cache:/app/.cache
