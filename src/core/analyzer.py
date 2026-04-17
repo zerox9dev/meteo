@@ -23,7 +23,7 @@ def parse_city_date(event_title: str) -> tuple[str, str] | tuple[None, None]:
     city = m.group(1).strip()
     try:
         dt = datetime.strptime(f"{m.group(2).strip()} {datetime.now().year}", "%B %d %Y")
-        if dt < datetime.now():
+        if dt.date() < datetime.now().date():
             dt = dt.replace(year=datetime.now().year + 1)
         return city, dt.strftime("%Y-%m-%d")
     except ValueError:
