@@ -45,25 +45,35 @@ def _chat_id() -> str:
 
 
 @retry(times=3, delay=2.0)
-def _send(text: str) -> None:
+def _send(text: str, reply_markup: dict | None = None) -> None:
     log.debug(f"Sending message ({len(text)} chars)")
+    payload = {"chat_id": _chat_id(), "text": text, "parse_mode": "HTML"}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
     r = requests.post(
         f"{TELEGRAM_API}/bot{_token()}/sendMessage",
-        json={"chat_id": _chat_id(), "text": text, "parse_mode": "HTML"},
+        json=payload,
         timeout=10,
     )
     if not r.ok:
         raise RuntimeError(f"Telegram {r.status_code}: {r.json().get('description')}")
 
 
-def format_bet(bet: Bet) -> str:
-    return (
-        f"📍 <b>{bet.city}</b>  |  {bet.date}\n"
-        f"Range    : {bet.label}\n"
-        f"Market   : {bet.market_price:.1%}  →  <b>YES</b>\n"
-        f"Forecast : {bet.forecast_prob:.1%}  (avg {bet.mean_str}, {bet.ensemble_n} members)\n"
-        f"Edge     : <b>{bet.edge_pct}</b>"
+def format_bet(bet: Bet) -> tuple[str, dict]:
+    text = (
+        f"{bet.signal_strength}  <b>{bet.city}</b>  —  {bet.label}\n"
+        f"\n"
+        f"⏱ Closes in  : <b>{bet.time_left}</b>\n"
+        f"📈 Market     : {bet.market_price:.1%}\n"
+        f"🌤 Forecast   : {bet.forecast_prob:.1%}  (avg {bet.mean_str} ±{bet.ensemble_std:.1f}{bet.unit})\n"
+        f"🎯 Confidence : {bet.confidence}\n"
+        f"📊 Edge       : <b>{bet.edge_pct}</b>\n"
+        f"💰 Kelly      : <b>{bet.kelly:.1%}</b> of bankroll\n"
+        f"\n"
+        f"👉 <b>Buy YES</b> at {bet.market_price:.1%}"
     )
+    button = {"inline_keyboard": [[{"text": "🛒 Open market", "url": bet.market_url}]]}
+    return text, button
 
 
 def send_bets(bets: list[Bet]) -> None:
@@ -74,4 +84,5 @@ def send_bets(bets: list[Bet]) -> None:
     log.info(f"Sending {len(bets)} signals to Telegram")
     _send(f"🌡 <b>Weather Edge Scanner</b> — {len(bets)} signal(s) found")
     for bet in bets:
-        _send(format_bet(bet))
+        text, markup = format_bet(bet)
+        _send(text, reply_markup=markup)

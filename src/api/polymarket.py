@@ -37,15 +37,16 @@ def fetch_event_markets(event_id: str) -> list[dict]:
     return r.json().get("markets", [])
 
 
-def parse_market_outcomes(market: dict) -> tuple[str, float] | None:
-    # returns (label, yes_price) or None if data is missing
+def parse_market_outcomes(market: dict) -> tuple[str, float, str] | None:
+    # returns (label, yes_price, end_date) or None if data is missing
     label = market.get("groupItemTitle", "")
     prices = market.get("outcomePrices")
+    end_date = market.get("endDate") or market.get("endDateIso", "")
     if not label or not prices:
         return None
     try:
         if isinstance(prices, str):
             prices = json.loads(prices)
-        return label, float(prices[0])
+        return label, float(prices[0]), end_date
     except (ValueError, TypeError, IndexError):
         return None

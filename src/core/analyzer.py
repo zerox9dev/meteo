@@ -1,3 +1,4 @@
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -12,7 +13,7 @@ log = logger.get(__name__)
 
 Range = tuple[float | None, float | None]
 
-_TASK_TIMEOUT = 60  # seconds per city
+_TASK_TIMEOUT = 60
 
 
 def parse_city_date(event_title: str) -> tuple[str, str] | tuple[None, None]:
@@ -81,6 +82,13 @@ def unit_from_labels(labels: list[str], fallback: str) -> str:
     return fallback
 
 
+def _std(values: list[float]) -> float:
+    if len(values) < 2:
+        return 0.0
+    mean = sum(values) / len(values)
+    return math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+
+
 def find_bets() -> list[Bet]:
     events = fetch_temp_events()
     log.info(f"Found {len(events)} temperature events")
@@ -88,7 +96,7 @@ def find_bets() -> list[Bet]:
     bets: list[Bet] = []
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = {
-            pool.submit(_process_event, eid, ev.get("title", "")): ev.get("title", "")
+            pool.submit(_process_event, eid, ev): ev.get("title", "")
             for eid, ev in events.items()
         }
         for future in as_completed(futures, timeout=_TASK_TIMEOUT * len(futures) or 60):
@@ -105,7 +113,10 @@ def find_bets() -> list[Bet]:
     return bets
 
 
-def _process_event(eid: str, title: str) -> list[Bet]:
+def _process_event(eid: str, ev: dict) -> list[Bet]:
+    title = ev.get("title", "")
+    event_slug = ev.get("slug", "")
+
     city, date = parse_city_date(title)
     if not city or not date:
         return []
@@ -122,15 +133,21 @@ def _process_event(eid: str, title: str) -> list[Bet]:
     if not outcomes:
         return []
 
-    labels_raw, prices_raw = zip(*outcomes)
+    labels_raw, prices_raw, end_dates_raw = zip(*outcomes)
     # parse_range called once per label, result reused
-    parsed = [(parse_range(lbl), mp, lbl) for lbl, mp in zip(labels_raw, prices_raw)]
-    valid = [(rng, mp, lbl) for rng, mp, lbl in parsed if rng is not None]
+    parsed = [
+        (parse_range(lbl), mp, lbl, ed)
+        for lbl, mp, ed in zip(labels_raw, prices_raw, end_dates_raw)
+    ]
+    valid = [(rng, mp, lbl, ed) for rng, mp, lbl, ed in parsed if rng is not None]
     if not valid:
         return []
 
-    ranges, market_prices, labels = zip(*valid)
-    ranges, market_prices, labels = list(ranges), list(market_prices), list(labels)
+    ranges, market_prices, labels, end_dates = zip(*valid)
+    ranges = list(ranges)
+    market_prices = list(market_prices)
+    labels = list(labels)
+    end_dates = list(end_dates)
 
     unit = unit_from_labels(labels, unit_fallback)
     maxima = fetch_daily_max_ensemble(lat, lon, date, unit)
@@ -139,6 +156,7 @@ def _process_event(eid: str, title: str) -> list[Bet]:
         return []
 
     mean = sum(maxima) / len(maxima)
+    std = _std(maxima)
     unit_sym = "°F" if unit == "fahrenheit" else "°C"
     probs = ensemble_probs(maxima, ranges)
 
@@ -146,8 +164,9 @@ def _process_event(eid: str, title: str) -> list[Bet]:
         Bet(
             city=city.title(), date=date, label=lbl, unit=unit_sym,
             market_price=mp, forecast_prob=fp, edge=fp - mp,
-            ensemble_mean=mean, ensemble_n=len(maxima),
+            ensemble_mean=mean, ensemble_std=std, ensemble_n=len(maxima),
+            event_slug=event_slug, end_date=ed,
         )
-        for lbl, mp, fp in zip(labels, market_prices, probs)
+        for lbl, mp, fp, ed in zip(labels, market_prices, probs, end_dates)
         if fp - mp >= EDGE_THRESHOLD
     ]

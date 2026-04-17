@@ -1,4 +1,4 @@
-# meteop
+# meteo
 
 Value bet scanner for weather markets on [Polymarket](https://polymarket.com/weather).
 
