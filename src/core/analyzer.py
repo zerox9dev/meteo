@@ -3,9 +3,9 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
-from src.config import CITY_COORDS, EDGE_THRESHOLD
+from src.config import CITY_COORDS, EDGE_THRESHOLD, RELIABLE_CITIES, lookup_icao
 from src.api.polymarket import fetch_temp_events, fetch_event_markets, parse_market_outcomes
-from src.api.weather import fetch_daily_max_ensemble
+from src.api.metar import fetch_current_temp, fetch_recent_maxima
 from src.core.models import Bet
 from src import logger
 
@@ -121,6 +121,10 @@ def _process_event(eid: str, ev: dict) -> list[Bet]:
     if not city or not date:
         return []
 
+    if not any(key in city or city in key for key in RELIABLE_CITIES):
+        log.debug(f"Skipping unreliable city: {city}")
+        return []
+
     coords = lookup_coords(city)
     if not coords:
         log.debug(f"No coordinates for: {city}")
@@ -150,9 +154,13 @@ def _process_event(eid: str, ev: dict) -> list[Bet]:
     end_dates = list(end_dates)
 
     unit = unit_from_labels(labels, unit_fallback)
-    maxima = fetch_daily_max_ensemble(lat, lon, date, unit)
+    icao = lookup_icao(city)
+    if not icao:
+        log.debug(f"No ICAO for {city} — skipping")
+        return []
+    maxima = fetch_recent_maxima(icao, date, unit)
     if not maxima:
-        log.warning(f"No forecast for {title}")
+        log.warning(f"No METAR history for {icao} ({title})")
         return []
 
     mean = sum(maxima) / len(maxima)
@@ -160,12 +168,19 @@ def _process_event(eid: str, ev: dict) -> list[Bet]:
     unit_sym = "°F" if unit == "fahrenheit" else "°C"
     probs = ensemble_probs(maxima, ranges)
 
+    metar_temp = None
+    if icao:
+        try:
+            metar_temp = fetch_current_temp(icao, unit)
+        except Exception as e:
+            log.debug(f"METAR unavailable for {icao}: {e}")
+
     return [
         Bet(
             city=city.title(), date=date, label=lbl, unit=unit_sym,
             market_price=mp, forecast_prob=fp, edge=fp - mp,
             ensemble_mean=mean, ensemble_std=std, ensemble_n=len(maxima),
-            event_slug=event_slug, end_date=ed,
+            event_slug=event_slug, end_date=ed, metar_temp=metar_temp,
         )
         for lbl, mp, fp, ed in zip(labels, market_prices, probs, end_dates)
         if fp - mp >= EDGE_THRESHOLD

@@ -60,13 +60,18 @@ def _send(text: str, reply_markup: dict | None = None) -> None:
 
 
 def format_bet(bet: Bet) -> tuple[str, dict]:
+    metar_line = (
+        f"🌡 METAR now  : {bet.metar_temp:.1f}{bet.unit}\n"
+        if bet.metar_temp is not None else ""
+    )
     text = (
         f"{bet.signal_strength}  <b>{bet.city}</b>  —  {bet.label}\n"
         f"\n"
         f"📅 Date       : <b>{bet.date}</b>\n"
         f"⏱ Closes in  : <b>{bet.time_left}</b>\n"
         f"📈 Market     : {bet.market_price:.1%}\n"
-        f"🌤 Forecast   : {bet.forecast_prob:.1%}  (avg {bet.mean_str} ±{bet.ensemble_std:.1f}{bet.unit})\n"
+        f"🌤 METAR hist : {bet.forecast_prob:.1%}  (avg {bet.mean_str} ±{bet.ensemble_std:.1f}{bet.unit}, n={bet.ensemble_n}d)\n"
+        f"{metar_line}"
         f"🎯 Confidence : {bet.confidence}\n"
         f"📊 Edge       : <b>{bet.edge_pct}</b>\n"
         f"💰 Kelly      : <b>{bet.kelly:.1%}</b> of bankroll\n"

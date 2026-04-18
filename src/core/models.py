@@ -16,7 +16,8 @@ class Bet:
     ensemble_std: float
     ensemble_n: int
     event_slug: str
-    end_date: str  # ISO format
+    end_date: str               # ISO format
+    metar_temp: float | None = None  # current ASOS observation, same network as resolution source
 
     @property
     def edge_pct(self) -> str:

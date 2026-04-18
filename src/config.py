@@ -2,7 +2,16 @@ import os
 
 EDGE_THRESHOLD = float(os.getenv("EDGE_THRESHOLD", "0.05"))
 
-# City name → (lat, lon, temperature_unit) — координаты метеостанций из resolutionSource
+# Cities where GFS ensemble reliably matches ASOS resolution source (backtest GFS% ≥ 25%).
+# Excludes cities where GFS grid diverges significantly from the WUnderground station used
+# for Polymarket resolution (Seoul, Tokyo, Singapore, Buenos Aires, Miami, Moscow, etc.)
+RELIABLE_CITIES: frozenset[str] = frozenset({
+    "houston", "chicago", "atlanta", "denver", "dallas",
+    "los angeles", "panama city", "paris", "amsterdam",
+    "nyc", "new york", "london", "toronto",
+})
+
+# City name → (lat, lon, temperature_unit) — grid coords for GFS ensemble forecast
 CITY_COORDS: dict[str, tuple[float, float, str]] = {
     "new york":     (40.7769,  -73.8740, "fahrenheit"),  # LaGuardia KLGA
     "nyc":          (40.7769,  -73.8740, "fahrenheit"),
@@ -37,3 +46,47 @@ CITY_COORDS: dict[str, tuple[float, float, str]] = {
     "buenos aires": (-34.8222, -58.5358, "celsius"),     # Ezeiza SAEZ
     "jeddah":       (21.6796,   39.1565, "celsius"),     # OEJN
 }
+
+# City name → ICAO code — ASOS stations matching WUnderground resolution source
+CITY_ICAO: dict[str, str] = {
+    "new york":     "KLGA",
+    "nyc":          "KLGA",
+    "paris":        "LFPG",
+    "toronto":      "CYYZ",
+    "denver":       "KDEN",
+    "dallas":       "KDFW",
+    "amsterdam":    "EHAM",
+    "guangzhou":    "ZGGG",
+    "atlanta":      "KATL",
+    "taipei":       "RCTP",
+    "london":       "EGLL",
+    "chicago":      "KORD",
+    "miami":        "KMIA",
+    "los angeles":  "KLAX",
+    "houston":      "KIAH",
+    "berlin":       "EDDB",
+    "sydney":       "YSSY",
+    "tokyo":        "RJTT",
+    "dubai":        "OMDB",
+    "singapore":    "WSSS",
+    "seoul":        "RKSI",
+    "chengdu":      "ZUUU",
+    "manila":       "RPLL",
+    "ankara":       "LTAC",
+    "warsaw":       "EPWA",
+    "milan":        "LIMC",
+    "cape town":    "FACT",
+    "panama city":  "MPTO",
+    "chongqing":    "ZUCK",
+    "moscow":       "UUEE",
+    "buenos aires": "SAEZ",
+    "jeddah":       "OEJN",
+}
+
+
+def lookup_icao(city: str) -> str | None:
+    city = city.lower()
+    for key, icao in CITY_ICAO.items():
+        if key in city or city in key:
+            return icao
+    return None
